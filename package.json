@@ -134,7 +134,8 @@
     ],
     "configurationDefaults": {
       "[igorpro]": {
-        "editor.insertSpaces": false
+        "editor.insertSpaces": false,
+        "editor.formatOnType": true
       }
     },
     "configuration": [

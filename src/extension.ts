@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DictionaryController } from './dictionaryController';
 import { FileController } from './fileController';
+import { switchLabel, switchIndentation } from './switchIndentation';
 
 export function activate(context: vscode.ExtensionContext) {
 	// For case-insensitive match, the following settings are defined here
@@ -10,11 +11,16 @@ export function activate(context: vscode.ExtensionContext) {
 		indentationRules: {
 			increaseIndentPattern: /^\s*(?:threadsafe\s+)?(?:(?:static|override)\s+)?(?:if|else(?:if)?|do|for|switch|strswitch|try|catch|macro|menu|function|submenu|structure|Proc|Picture|Window)\b/i,
 			decreaseIndentPattern: /^\s*(?:else(?:if)?|while|catch|end(?:if|for|switch|structure|try|macro)?)\b/i,
-		}
+		},
+		onEnterRules: [{
+			beforeText: switchLabel,
+			action: { indentAction: vscode.IndentAction.Indent },
+		}],
 	};
 
 	context.subscriptions.push(
-		vscode.languages.setLanguageConfiguration('igorpro', configuration)
+		vscode.languages.setLanguageConfiguration('igorpro', configuration),
+		vscode.languages.registerOnTypeFormattingEditProvider('igorpro', switchIndentation, ':', 'h', 'H')
 	);
 
 	const dictionaryController = new DictionaryController(context);
