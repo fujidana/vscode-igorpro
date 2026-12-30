@@ -11,7 +11,7 @@
 /**
  * Import types used in JSDoc-style type annotations.
  * @import {LocationRange, Location, GrammarSource} from './parser'
- * @import {BaseStatement, BaseBlock, Comment, Expression} from './tree'
+ * @import {BaseStatement, BaseBlock, Comment, EmptyExpression, Expression, Identifier, VariableDeclaration} from './tree'
  */
 
 import { DiagnosticSeverity, l10n } from 'vscode';
@@ -192,6 +192,28 @@ function getConstantTypeLabel(kind) {
     return { line: loc.line, column: loc.column + shift, offset: loc.offset + shift };
   }
 
+  /**
+   * Create a list of variable nodes, in which omitted elements are filled with empty expressions.
+   * @param {[VariableDeclaration | Identifier | null, LocationRange][]} heads - Pairs of an element and the location of the separator following it.
+   * @param {VariableDeclaration | Identifier | null} tail - The last element.
+   * @returns {(VariableDeclaration | Identifier | EmptyExpression)[]} - The list of nodes.
+   */
+  function makeVariableNodes(heads, tail) {
+    /** @type {(VariableDeclaration | Identifier | EmptyExpression)[]} */
+    const nodesList = [];
+    for (let i = 0; i < heads.length; i++) {
+      const [node, commaLoc] = heads[i];
+      nodesList.push(node ?? { type: 'EmptyExpression', loc: getRange(commaLoc.source, commaLoc.start, 0, 0) });
+    }
+    if (tail) {
+      nodesList.push(tail);
+    } else if (heads.length > 0) {
+      const prevCommaLoc = heads[heads.length - 1][1];
+      nodesList.push({ type: 'EmptyExpression', loc: getRange(prevCommaLoc.source, prevCommaLoc.end, 0, 0) });
+    }
+    return nodesList;
+  }
+
 /**
    * Add a problem if the increment is empty or '*'.
    * @param {any} inc - The node to check.
@@ -225,6 +247,14 @@ _1 = _Space+ { return text(); }
 
 _Comma = _0 ',' _0
 _CommaWLoc = _0 ',' _0 { return location(); }
+
+/**
+ * Zero or more whitespaces, horizontal tabs, line-continuations, line breaks, and line comments.
+ * Only used in the parentheses of function declaration, which can be written in multiple lines.
+ */
+_ML0 = (_Space / Comment / _Eol)* {}
+/** Comma that can be surrounded by line breaks and comments. The location excludes them. */
+_MLCommaWLoc = @_CommaWLoc _ML0 / _ML0 @_CommaWLoc _ML0
 
 /** EOL (End of line). */
 _Eol = ('\n' / '\r\n' / '\r') {}
@@ -415,11 +445,13 @@ FuncDecl 'function declaration' =
   // TODO: `ret` is not parsed.
   ts:('ThreadSafe'i _1)? or:('Override'i _1)? s0:('Static'i _1)? 'Function'i !_Word flag:(_0 @Flag)* _0 multiReturn:(
     _0 '[' _0 @VariableList _0 ']' _0
-  )? id:StdId _0 '(' _0 reqParams:VariableList _0 optParams:(
-    '[' _0 params:VariableList _0 ']' { return { params, loc: location() }; }
-  )? _0 ')' _0 subtype:(':' _0 @_StdName _0)? iComment:EolWWOComment
+  )? id:StdId _0 inParams:(
+    // Line breaks are not allowed if the multiple return syntax is used.
+    &{ return multiReturn === null; } @MLFuncParams / @FuncParams
+  ) _0 subtype:(':' _0 @_StdName _0)? iComment:EolWWOComment
   body:InFuncStmt*
   _0 end:(_Eof / _FuncEnd) {
+    const { reqParams, optParams } = inParams;
     if (multiReturn !== null) {
       if (multiReturn.length === 0) {
         // TODO: Is empty multi-return allowed?
@@ -492,6 +524,21 @@ FuncDecl 'function declaration' =
     }
     return modifyNodeUsingEndPattern(node, end, '"End"', FUNCTION_DECL_LABEL, iComment);
   }
+
+/** Input parameters of function declaration, written in one line. */
+FuncParams =
+  '(' _0 reqParams:VariableList _0 optParams:(
+    '[' _0 params:VariableList _0 ']' { return { params, loc: location() }; }
+  )? _0 ')' { return { reqParams, optParams }; }
+
+/**
+ * Input parameters of function declaration, which can contain line breaks and comments.
+ * > DisplayHelpTopic "Inline Parameters"
+ */
+MLFuncParams =
+  '(' _ML0 reqParams:MLVariableList _ML0 optParams:(
+    '[' _ML0 params:MLVariableList _ML0 ']' { return { params, loc: location() }; }
+  )? _ML0 ')' { return { reqParams, optParams }; }
 
 // body of top-level statements
 
@@ -922,19 +969,13 @@ VariableWWOType 'variable with or without type' =
  */
 VariableList =
   heads:(VariableWWOType? _CommaWLoc)|..| tail:VariableWWOType? {
-    /** @type {Array<import('./tree').VariableDeclaration | import('./tree').Identifier | import('./tree').EmptyExpression> } */
-    const nodesList = [];
-    for (let i = 0; i < heads.length; i++) {
-      const [node, commaLoc] = heads[i];
-      nodesList.push(node ?? { type: 'EmptyExpression', loc: getRange(commaLoc.source, commaLoc.start, 0, 0) });
-    }
-    if (tail) {
-      nodesList.push(tail);
-    } else if (heads.length > 0) {
-      const prevCommaLoc = heads[heads.length - 1][1];
-      nodesList.push({ type: 'EmptyExpression', loc: getRange(prevCommaLoc.source, prevCommaLoc.end, 0, 0) });
-    }
-    return nodesList;
+    return makeVariableNodes(heads, tail);
+  }
+
+/** Same as `VariableList` but can be written in multiple lines. */
+MLVariableList =
+  heads:(VariableWWOType? _MLCommaWLoc)|..| tail:VariableWWOType? {
+    return makeVariableNodes(heads, tail);
   }
 
 BreakStmt 'braek statement' =

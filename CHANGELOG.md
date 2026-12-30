@@ -6,6 +6,10 @@ All notable changes to the `vscode-igorpro` VS Code extension will be documented
 
 ## [Unreleased]
 
+### Fixed
+
+- Support function declaration whose parameters are written in multiple lines. Issue [#64](https://github.com/fujidana/vscode-igorpro/issues/64).
+
 ### [2.3.0] -- 2026-11-27
 
 ### Changed

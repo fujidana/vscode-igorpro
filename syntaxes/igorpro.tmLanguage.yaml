@@ -96,6 +96,31 @@ patterns:
     contentName: meta.function-body.igorpro
     patterns:
       - include: "#statement"
+  # Function declaration whose parameters are written in multiple lines
+  - begin: (?i)^\s*(ThreadSafe)?\s*\b(Static|Override)?\s*\b(Function)\b\s*((?:/\w+\s*)*)(\w+)\s*(?=\((?:(?!//|\)).)*(?://|$))
+    beginCaptures:
+      "1": { name: storage.modifier.threadsafe.igorpro }
+      "2": { name: storage.modifier.scope.igorpro }
+      "3": { name: storage.type.function.igorpro }
+      "4": { patterns: [{ include: "#optional-flag" }] }
+      "5": { name: entity.name.function.function.igorpro }
+    end: (?i)^\s*(End)\s*(?=;|//|$)
+    endCaptures:
+      "1": { name: storage.type.end-function.igorpro }
+    patterns:
+      - begin: \G\(
+        beginCaptures:
+          "0": { name: punctuation.function-argument.begin.igorpro }
+        end: (?i)(\))(?:\s*(:)\s*(\w+))?|^(?=\s*End\s*(?:;|//|$))
+        endCaptures:
+          "1": { name: punctuation.function-argument.end.igorpro }
+          "2": { name: punctuation.delimiter.subtype.igorpro }
+          "3": { name: entity.name.type.subtype.igorpro, patterns: [{ include: "#validate-subtype" }] }
+        contentName: meta.function-parameter.igorpro
+        patterns:
+          - include: "#line-comment"
+          - include: "#list-parameter"
+      - include: "#statement"
   - include: "#statement"
 repository:
   preprocessor:
